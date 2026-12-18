@@ -5,11 +5,12 @@ vim.pack.add {
 }
 
 require('notify').setup {
-  fps = 100,
+  fps = 60,
   level = 1,
-  -- render = 'compact',
+  render = 'compact',
   stages = 'fade',
-  timeout = 2000,
+  timeout = 700,
+  merge_duplicates = 3,
 }
 
 require('noice').setup {
@@ -27,5 +28,54 @@ require('noice').setup {
     lsp_doc_border = false,
   },
 }
+
+-- Work around https://github.com/folke/noice.nvim/issues/1009: Noice's notify
+-- renderer reassigns the captured `messages` upvalue when adding the compact
+-- prefix offset, so re-rendering a notification (e.g. in `:Telescope notify`)
+-- prepends the padding again. On notifications with highlighted text that
+-- makes the extmark column exceed the buffer line (`Invalid 'col': out of range`).
+local NotifyView = require 'noice.view.backend.notify'
+local NoiceUtil = require 'noice.util'
+local NuiText = require 'nui.text'
+
+---@param messages NoiceMessage[]
+---@param render? string|notify.RenderFun
+---@param content? string
+function NotifyView:notify_render(messages, render, content)
+  ---@param config notify.Config
+  return function(buf, notif, hl, config)
+    self:get_render(config, render)(buf, notif, hl, config)
+    NoiceUtil.tag(buf, 'notify')
+
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local text = table.concat(lines, '\n')
+    local idx = content and text:find(content, 1, true) or nil
+
+    if idx then
+      local before = text:sub(1, idx - 1)
+      local offset = #vim.split(before, '\n')
+      local offset_col = #before:match '[^\n]*$'
+
+      local render_messages = messages
+      if offset_col > 0 then
+        render_messages = vim.deepcopy(messages)
+        table.insert(render_messages[1]._lines[1]._texts, 1, NuiText(string.rep(' ', offset_col)))
+      end
+
+      self:render(buf, { offset = offset, highlight = true, messages = render_messages })
+    end
+
+    local win = vim.fn.bufwinid(buf)
+    if win ~= -1 then
+      local width = config.minimum_width()
+      for _, line in pairs(lines) do
+        width = math.max(width, vim.str_utfindex(line))
+      end
+      width = math.min(config.max_width() or 1000, width)
+      local height = math.min(config.max_height() or 1000, #lines)
+      NoiceUtil.win_apply_config(win, { width = width, height = height })
+    end
+  end
+end
 
 vim.keymap.set('n', '<leader>n', '<Cmd>Telescope notify<CR>', { desc = 'Telescope: [N]otifications' })

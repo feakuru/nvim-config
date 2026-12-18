@@ -1,5 +1,7 @@
 # kickstart.nvim
 
+feakuru's personal fork
+
 ## Introduction
 
 A starting point for Neovim that is:
