@@ -79,3 +79,15 @@ function NotifyView:notify_render(messages, render, content)
 end
 
 vim.keymap.set('n', '<leader>n', '<Cmd>Telescope notify<CR>', { desc = 'Telescope: [N]otifications' })
+
+-- Notifications opened from the list are read-only floating buffers; make
+-- `q` and `<Esc>` close them the same way `:q` does.
+vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('custom-notify-buffer', { clear = true }),
+  pattern = 'notify',
+  callback = function(args)
+    local opts = { buffer = args.buf, silent = true, nowait = true, desc = 'Close notification' }
+    vim.keymap.set('n', 'q', '<Cmd>q<CR>', opts)
+    vim.keymap.set('n', '<Esc>', '<Cmd>q<CR>', opts)
+  end,
+})
