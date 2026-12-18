@@ -173,6 +173,10 @@ do
   vim.o.confirm = true
   vim.o.title = true
   vim.o.titlestring = [[v %F]]
+
+  -- Keep commands and mappings working on the Russian keyboard layout.
+  --  Must run before any mapping is defined. See `lua/custom/keyboard_layout.lua`.
+  require('custom.keyboard_layout').setup()
 end
 
 -- ============================================================
@@ -508,6 +512,8 @@ do
     -- Delay between pressing a key and opening which-key (milliseconds)
     delay = 0,
     icons = { mappings = vim.g.have_nerd_font },
+    -- Hide the Russian-layout copies of mappings; which-key gets those keys translated anyway.
+    filter = function(mapping) return not (mapping.lhs and require('custom.keyboard_layout').is_translated_lhs(mapping.lhs)) end,
     -- Existing key chains
     spec = {
       { '<leader>a', group = '[A]vante' },
@@ -1516,6 +1522,8 @@ vim.api.nvim_create_user_command('LspInfo', function()
 
   vim.print(table.concat(lines, '\n'))
 end, {})
+
+require('custom.keyboard_layout').copy_remaining_mappings()
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
