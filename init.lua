@@ -1168,10 +1168,19 @@ do
       on_init = function(client)
         client.server_capabilities.documentFormattingProvider = false -- Disable formatting (formatting is done by stylua)
 
-        if client.workspace_folders then
-          local path = client.workspace_folders[1].name
-          if path ~= vim.fn.stdpath 'config' and (vim.uv.fs_stat(path .. '/.luarc.json') or vim.uv.fs_stat(path .. '/.luarc.jsonc')) then return end
-        end
+        local path = client.workspace_folders and client.workspace_folders[1].name
+        if path and path ~= vim.fn.stdpath 'config' and (vim.uv.fs_stat(path .. '/.luarc.json') or vim.uv.fs_stat(path .. '/.luarc.jsonc')) then return end
+
+        -- Only the library files that are actually useful for editing Lua:
+        -- Neovim's runtime (for `vim.*` APIs), lspconfig's settings type
+        -- annotations, and Hyprland's `hl` API stubs in Hyprland workspaces.
+        -- Indexing *all* of `runtimepath` adds thousands of plugin files and
+        -- makes each cold start take tens of seconds to minutes.
+        local library = { vim.env.VIMRUNTIME }
+        local lspconfig_types = vim.api.nvim_get_runtime_file('lua/lspconfig/types', false)[1]
+        if lspconfig_types then table.insert(library, lspconfig_types) end
+        local hypr_stubs = '/usr/share/hypr/stubs'
+        if path and vim.uv.fs_stat(path .. '/hyprland.lua') and vim.uv.fs_stat(hypr_stubs) then table.insert(library, hypr_stubs) end
 
         local current_settings = client.config.settings --[[@as lspconfig.settings.lua_ls]]
         client.config.settings.Lua = vim.tbl_deep_extend('force', current_settings.Lua, {
@@ -1181,9 +1190,7 @@ do
           },
           workspace = {
             checkThirdParty = false,
-            -- NOTE: this is a lot slower and will cause issues when working on your own configuration.
-            --  See https://github.com/neovim/nvim-lspconfig/issues/3189
-            library = vim.api.nvim_get_runtime_file('', true),
+            library = library,
           },
         })
       end,
